@@ -649,6 +649,29 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
 .mp-tile small{font-size:12.5px;color:#a9b8ea}
 @keyframes mp-in{from{opacity:0;transform:translateY(10px)}}
 #mp-wiki{flex:none;margin:0;padding:8px 16px;padding-bottom:max(8px,env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.14);background:#000;font-size:12.5px;line-height:1.35;color:#9fb0e6}
+.msg{touch-action:pan-y;-webkit-touch-callout:none}
+.msg.swiping{transition:none}
+.msg:not(.swiping){transition:background .15s,transform .2s}
+.msg.flash{background:color-mix(in srgb,var(--c) 20%,transparent)}
+#messages .msg-rq{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:auto;max-width:min(320px,calc(100% - 20px));min-height:0;margin:2px 0 5px 14px;padding:6px 12px;border:0;border-left:3px solid var(--c);border-radius:4px 12px 12px 4px;background:var(--them);color:var(--ink);font:inherit;font-size:14px;line-height:1.3;text-align:left;cursor:pointer;box-shadow:none}
+.msg-rq b{font-size:12px;font-weight:750;color:var(--c)}
+.msg-rq span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--soft)}
+.msg-rq[data-gone] span{font-style:italic}
+.msg-sv{margin:4px 0 0 14px;font-size:12px;font-weight:750;letter-spacing:.02em;color:var(--c)}
+.msg-sv::before{content:'';display:inline-block;width:8px;height:10px;margin-right:6px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+.msg[data-saved] .msg-body{background:color-mix(in srgb,var(--c) 9%,transparent);border-radius:0 12px 12px 0}
+#reply-bar{display:flex;align-items:center;gap:10px;padding:8px 12px 8px 14px;border-top:1px solid var(--line);background:var(--card)}
+#reply-bar[hidden],#msg-menu[hidden]{display:none}
+#reply-bar>div{flex:1;min-width:0;border-left:3px solid var(--me);padding-left:10px}
+#rb-who{display:block;font-size:12.5px;font-weight:750;color:var(--me)}
+#rb-text{display:block;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rb-x{flex:none;font-size:24px;line-height:1}
+#msg-menu{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.4);animation:fade .15s}
+.mm-card{width:min(420px,calc(100% - 16px));margin:0 0 max(8px,env(safe-area-inset-bottom));padding:14px;border-radius:22px;background:var(--panel);color:var(--ink);display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+#mm-what{margin:2px 4px 4px;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mm-card button{width:100%;min-height:50px;font-size:17px}
+#mm-say{margin:0 4px;font-size:15px;font-weight:650}
+#mm-say:empty{display:none}
 </style>
 </head>
 <body>
@@ -759,6 +782,7 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
     <div id="typing" hidden><span class="sr">The other person is typing...</span><i></i><i></i><i></i></div>
   </div>
   <div id="feel-row" role="group" aria-label="How do you feel?" hidden><div class="feel-q">How do you feel?</div><div id="feel-pills" class="feel-pills"></div><button id="feel-pray" type="button" class="quiet">🙏 Find a prayer</button></div>
+  <div id="reply-bar" hidden><div><b id="rb-who"></b><span id="rb-text"></span></div><button id="rb-x" type="button" class="round" aria-label="Stop replying" title="Stop replying">&times;</button></div>
   <form id="composer" autocomplete="off">
     <button id="attach" type="button" class="round" aria-label="Send a photo" aria-expanded="false" title="Send a photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></button>
     <input id="file" type="file" accept="image/*" multiple hidden>
@@ -776,6 +800,7 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
     <div id="tray-top"><span id="tray-hint" aria-live="polite">Tap the photos you want to send.</span><button id="tray-send" type="button" hidden>Send 1 photo</button></div>
     <div id="tray-grid" role="group" aria-label="Photos"></div>
   </div>
+  <div id="msg-menu" hidden><div class="mm-card" role="dialog" aria-label="Message"><p id="mm-what"></p><button id="mm-reply" type="button">Reply</button><button id="mm-save" type="button">Save in chat</button><p id="mm-say" role="status"></p><button id="mm-cancel" type="button">Cancel</button></div></div>
   <div id="viewer" hidden>
     <img id="viewer-img" alt="Photo">
     <div class="viewer-bar"><a id="viewer-save" download="photo.jpg">Save</a><button id="viewer-close" type="button">Close</button></div>
@@ -1230,6 +1255,11 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
         typeof e.lat === 'number' && isFinite(e.lat) && e.lat >= -90 && e.lat <= 90 && Math.round(e.lat * 1e4) / 1e4 === e.lat &&
         typeof e.x === 'string' && e.x.length <= 60 && e.x.trim().length > 0;
     }
+    if (e.k === 6) {   // a message saved in the chat: { m: the message id }. These fields only.
+      if (typeof e.a !== 'string' || !e.a || e.a.length > 30 || !int(e.t, 1, 1e13)) return false;
+      if (e.d === 1) return Object.keys(e).sort().join() === 'a,d,id,k,t';
+      return Object.keys(e).sort().join() === 'a,id,k,m,t' && typeof e.m === 'string' && /^[0-9a-z]{8,40}$/.test(e.m);
+    }
     if (e.k === 5) {   // an idea on a pin: words or a link. These fields only.
       if (typeof e.a !== 'string' || !e.a || e.a.length > 30 || !int(e.t, 1, 1e13)) return false;
       if (e.d === 1) return Object.keys(e).sort().join() === 'a,d,id,k,t';
@@ -1252,6 +1282,12 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
       var p = { id: e.id, k: 4, a: e.a, t: e.t };
       if (e.d === 1) p.d = 1; else { p.lon = e.lon; p.lat = e.lat; p.x = e.x; p.s = e.s; }
       nb.set(p.id, p); return true;
+    }
+    if (e.k === 6 || (cur && cur.k === 6)) {   // a save: only the person who saved it can take it back
+      if (cur && (cur.k !== e.k || norm(cur.a) !== norm(e.a))) return false;
+      var sv = { id: e.id, k: 6, a: e.a, t: e.t };
+      if (e.d === 1) sv.d = 1; else sv.m = e.m;
+      nb.set(sv.id, sv); return true;
     }
     if (e.k === 5 || (cur && cur.k === 5)) {   // an idea: only the person who wrote it can change it
       if (cur && (cur.k !== e.k || norm(cur.a) !== norm(e.a))) return false;
@@ -1308,7 +1344,7 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
             if (nbTake(o)) changed = true;
           });
           if (drop.length && nbDb) { try { var t = nbDb.transaction('r', 'readwrite'); drop.forEach(function (k) { t.objectStore('r').delete(k); }); } catch (e) {} }
-          if (changed) { bbDraw(); mpDraw(); nbSoon(1500); }
+          if (changed) { bbDraw(); mpDraw(); svDraw(); nbSoon(1500); }
         });
       });
     });
@@ -1351,14 +1387,14 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
     o.i.forEach(function (e) { if (nbOk(e) && nbTake(e)) changed.push(nb.get(e.id)); });
     if (!changed.length) return;
     changed.forEach(nbWrite);
-    bbDraw(); mpDraw();
+    bbDraw(); mpDraw(); svDraw();
     if (changed.some(nbMine)) nbSoon(1000);       // a phone of mine, with an older copy, is catching up
   }
   // My own change: a new item, an edit, or a removal (the same id with d: 1).
   function nbPut(it) {
     var prev = nb.get(it.id);
     it.t = Math.max(Date.now(), prev ? prev.t + 1 : 0);
-    nb.set(it.id, it); nbWrite(it); nbSoon(400); bbDraw(); mpDraw();
+    nb.set(it.id, it); nbWrite(it); nbSoon(400); bbDraw(); mpDraw(); svDraw();
   }
   function nbGone(it) { return { id: it.id, k: it.k, a: it.a, t: 0, d: 1 }; }
 
@@ -3059,9 +3095,11 @@ function Globe(host, cb, opt) {
     var body = document.createElement('div'); body.className = 'msg-body';
     body.appendChild(t); body.appendChild(meta);
     e.appendChild(n);
+    if (m.r) { var rq = document.createElement('button'); rq.type = 'button'; rq.className = 'msg-rq'; rq.dataset.r = m.r; rqFill(rq); e.appendChild(rq); }
     if (m.e) { e.dataset.e = m.e; var fp = feelPill(m.e, 'div'); fp.className += ' msg-feel'; e.appendChild(fp); }
     e.appendChild(body);
     if (m.mine) e.dataset.state = m.state;
+    svMark(e, m.id);
     els.set(m.id, e);
     return e;
   }
@@ -3089,7 +3127,7 @@ function Globe(host, cb, opt) {
   }
   // One gate for every message, from a packet, a bundle or the saved copy. Gives a safe message, or null.
   function int(v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; }
-  function clean(id, ts, n, x, im, lc, vn, fe) {
+  function clean(id, ts, n, x, im, lc, vn, fe, rr) {
     if (typeof id !== 'string' || !/^[0-9a-z]{8,40}$/.test(id) || typeof x !== 'string' || !x ||
       typeof ts !== 'number' || !(ts > 1e11 && ts < 1e14)) return null;
     var text = x.slice(0, 4000);
@@ -3101,6 +3139,7 @@ function Globe(host, cb, opt) {
       vn.n === Math.ceil(vn.z / CHUNK)) m.vn = { n: vn.n, z: vn.z, d: vn.d, t: vn.t };
     else if (lc === 1) m.lc = 1;                                         // a request for the place
     else if (lc !== undefined && okLoc(lc)) m.lc = okLoc(lc);            // a place
+    if (typeof rr === 'string' && /^[0-9a-z]{8,40}$/.test(rr) && rr !== id) m.r = rr;   // the message this one answers
     if (int(fe, 1, 7)) m.e = fe;                                         // a feeling; anything else is left out
     return m;
   }
@@ -3110,11 +3149,102 @@ function Globe(host, cb, opt) {
       !(Math.abs(l[0]) <= 90) || !(Math.abs(l[1]) <= 180) || !(l[2] >= 0)) return null;
     return [Math.round(l[0] * 1e5) / 1e5, Math.round(l[1] * 1e5) / 1e5, Math.min(1e7, Math.round(l[2]))];
   }
-  function add(m) { m.h = h32(m.id); log.set(m.id, m); persist(msgRec(m)); boxSoon(); }
+  function add(m) { m.h = h32(m.id); log.set(m.id, m); persist(msgRec(m)); boxSoon(); clearTimeout(rqT); rqT = setTimeout(rqAll, 60); }
   // The other phone holds it. This is saved too, so "Delivered" is still there after a reload.
   function delivered(m) { if (m.mine && m.state !== 'seen' && m.state !== 'opened') { m.state = 'seen'; persist(msgRec(m)); boxSoon(); } }
   // It is on their screen.
   function opened(m) { if (m.mine && m.state !== 'opened') { m.state = 'opened'; persist(msgRec(m)); } }
+  /* ---------- save in chat, reply, and the 24-hour delete ---------- */
+  // A message goes 24 hours after it was sent (or came in, when it came late), unless someone saved it.
+  // My own messages wait until the other phone has them.
+  var LIFE = 864e5, swept = new Set(), bootAt = Date.now(), svIdx = new Map(), replyTo = '', mmId = '', rqT = 0;
+  function stale(m) { return !svIdx.has(m.id) && Date.now() - m.ts > LIFE; }
+  function gone(m) { return !svIdx.has(m.id) && (!m.mine || m.state === 'seen' || m.state === 'opened') && Date.now() - Math.max(m.ts, m.ra || 0) > LIFE; }
+  function sweep() {
+    // Only with a relay, and not at the start: saves from the other phone must have come in first.
+    if (!joined || !readyCount() || Date.now() - bootAt < 30000) return;
+    var out = [], box = $('#messages');
+    log.forEach(function (m) { if (gone(m)) out.push(m); });
+    if (!out.length) return;
+    out.forEach(function (m) {
+      var e = els.get(m.id), nx = e && e.nextElementSibling, p = pics.get(m.id);
+      if (e) { e.remove(); mark(nx); }
+      if (md(m)) unkeep(m);
+      log.delete(m.id); els.delete(m.id); swept.add(m.id);
+      if (p) { if (p.url) URL.revokeObjectURL(p.url); if (p.aurl) URL.revokeObjectURL(p.aurl); pics.delete(m.id); }
+      if (replyTo === m.id) rbShut();
+      if (mmId === m.id) mmShut();
+    });
+    if (!box.querySelector('.msg')) box.appendChild(emptyEl);
+    rqAll(); save(true); boxSoon();
+  }
+  // Who saved what: message id -> the save items.
+  function svDraw() {
+    svIdx = new Map();
+    nb.forEach(function (it) { if (it.k === 6 && !it.d) { var l = svIdx.get(it.m) || []; l.push(it); svIdx.set(it.m, l); } });
+    els.forEach(function (e, id) { svMark(e, id); });
+    if (mmId) mmFill();
+  }
+  function svMark(e, id) {
+    var l = svIdx.get(id), s = e.querySelector('.msg-sv'), t = '', mine, theirs;
+    if (l) {
+      mine = l.some(nbMine); theirs = l.filter(function (it) { return !nbMine(it); });
+      t = mine && theirs.length ? 'Saved by you both' : mine ? 'Saved by you' : 'Saved by ' + theirs[0].a;
+    }
+    if (!t) { if (s) s.remove(); e.removeAttribute('data-saved'); return; }
+    if (!s) { s = document.createElement('div'); s.className = 'msg-sv'; e.appendChild(s); }
+    if (s.textContent !== t) s.textContent = t;
+    e.dataset.saved = '';
+  }
+  function svMine(id) { return (svIdx.get(id) || []).filter(nbMine); }
+  // Save, or take my save back. Gives false when the notebook is full.
+  function svToggle(id) {
+    var mine = svMine(id), it;
+    if (mine.length) { mine.forEach(function (x) { nbPut(nbGone(x)); }); return true; }
+    it = { id: rid(10), k: 6, a: me.name, t: 0, m: id };
+    nbPut(it);
+    if (nbPack().length > NB_MAX) { nbPut(nbGone(it)); return false; }
+    return true;
+  }
+  // A few words for a message: in a quote, the reply bar and the menu.
+  function snip(o) { return o.im ? 'Photo' : o.vn ? 'Voice note' : o.lc ? 'Place' : o.text.replace(/\s+/g, ' ').slice(0, 90); }
+  function rqFill(q) {
+    var o = log.get(q.dataset.r), b, s = document.createElement('span');
+    q.textContent = '';
+    if (!o) { s.textContent = 'This message is gone.'; q.appendChild(s); q.dataset.gone = ''; q.setAttribute('aria-label', 'Answer to a message that is gone'); return; }
+    q.removeAttribute('data-gone');
+    b = document.createElement('b'); b.textContent = o.mine ? 'You' : o.name;
+    s.textContent = snip(o);
+    q.appendChild(b); q.appendChild(s);
+    q.setAttribute('aria-label', 'Answer to ' + b.textContent + ': ' + s.textContent + '. Tap to see it.');
+  }
+  function rqAll() { $('#messages').querySelectorAll('.msg-rq').forEach(rqFill); }
+  function rbOpen(id) {
+    var o = log.get(id);
+    if (!o) return;
+    replyTo = id;
+    $('#rb-who').textContent = 'Replying to ' + (o.mine ? 'yourself' : o.name);
+    $('#rb-text').textContent = snip(o);
+    $('#reply-bar').hidden = false;
+    try { $('#text').focus(); } catch (e) {}
+  }
+  function rbShut() { replyTo = ''; $('#reply-bar').hidden = true; }
+  function takeReply(m) { if (replyTo && log.has(replyTo)) m.r = replyTo; rbShut(); }
+  // The menu of one message: Reply, Save in chat, Cancel.
+  function mmOpen(id) {
+    if (!log.has(id) || (mmId === id && !$('#msg-menu').hidden)) return;
+    mmId = id; $('#mm-say').textContent = '';
+    mmFill();
+    $('#msg-menu').hidden = false;
+    try { $('#mm-reply').focus(); } catch (e) {}
+  }
+  function mmFill() {
+    var o = log.get(mmId);
+    if (!o) { mmShut(); return; }
+    $('#mm-what').textContent = (o.mine ? 'You' : o.name) + ': ' + snip(o);
+    $('#mm-save').textContent = svMine(mmId).length ? 'Unsave' : 'Save in chat';
+  }
+  function mmShut() { mmId = ''; $('#msg-menu').hidden = true; }
   function recent() { return Array.from(log.values()).sort(function (a, b) { return a.ts - b.ts; }).slice(-KEEP); }
 
   function sendMsg(m) {
@@ -3124,6 +3254,7 @@ function Globe(host, cb, opt) {
     if (m.vn) o.vn = m.vn;
     if (m.lc) o.lc = m.lc;
     if (m.e) o.e = m.e;
+    if (m.r) o.r = m.r;
     if (known) o.g = gen;       // before we know the room generation we say nothing: it counts as current
     return publish(o).then(function (n) {
       if (n > 0 && m.state === 'sending') m.state = 'sent';
@@ -3200,11 +3331,11 @@ function Globe(host, cb, opt) {
     }
     if (fresh && o.t !== 'b') { kick(); reopen(); }   // someone new came in: tell them at once what we hold
     if (o.t === 'm') {
-      if (log.has(o.id)) { ack([o.id]); return; }
+      if (log.has(o.id) || swept.has(o.id)) { ack([o.id]); return; }
       // Put their send time on our clock, so both phones agree on the order. Never later than now.
-      var m = clean(o.id, Math.min(Date.now(), (+o.ts || o.at) + clockOff.get(o.s)), o.n, o.x, o.im, o.lc, o.vn, o.e);
+      var m = clean(o.id, Math.min(Date.now(), (+o.ts || o.at) + clockOff.get(o.s)), o.n, o.x, o.im, o.lc, o.vn, o.e, o.r);
       if (!m) return;
-      m.mine = false; m.state = 'seen';
+      m.mine = false; m.state = 'seen'; m.ra = Date.now();
       if (md(m) && !pics.has(m.id)) pics.set(m.id, { parts: new Array(md(m).n), got: 0, t: Date.now() });   // the pieces follow
       add(m); render(m); ack([m.id]);
       $('#typing').hidden = true; clearTimeout(typingTimer);
@@ -3252,6 +3383,7 @@ function Globe(host, cb, opt) {
       if (m.vn) it.vn = m.vn;
       if (m.lc) it.lc = m.lc;
       if (m.e) it.e = m.e;
+      if (m.r) it.r = m.r;
       var len = enc.encode(JSON.stringify(it)).length;
       if (size + len > 13000) return;                    // the box is one packet: 16384 bytes at most
       items.push(it); size += len;
@@ -3301,9 +3433,9 @@ function Globe(host, cb, opt) {
     // Their clock against ours. Not known yet when they are away: then the time is set right when they come in.
     var fresh = [], off = clockOff.get(o.s);
     (Array.isArray(o.m) ? o.m : []).slice(0, 40).forEach(function (e) {
-      var m = e && typeof e.ts === 'number' && !log.has(e.id) ? clean(e.id, Math.min(Date.now(), e.ts + (off || 0)), o.n, e.x, e.im, e.lc, e.vn, e.e) : null;
+      var m = e && typeof e.ts === 'number' && !log.has(e.id) && !swept.has(e.id) ? clean(e.id, Math.min(Date.now(), e.ts + (off || 0)), o.n, e.x, e.im, e.lc, e.vn, e.e, e.r) : null;
       if (!m) return;
-      m.mine = false; m.state = 'seen';
+      m.mine = false; m.state = 'seen'; m.ra = Date.now();
       if (off === undefined) m.bs = o.s;
       add(m); fresh.push(m);
     });
@@ -3391,7 +3523,7 @@ function Globe(host, cb, opt) {
       }).then(function (ok) { if (!ok) cant(); });
     });
   }
-  function msgRec(m) { return { k: 'm', g: gen, id: m.id, ts: m.ts, n: m.name, x: m.text, im: m.im, vn: m.vn, lc: m.lc, e: m.e, w: m.mine ? 1 : 0, u: m.u ? 1 : 0, d: m.state === 'opened' ? 2 : m.state === 'seen' ? 1 : 0 }; }
+  function msgRec(m) { return { k: 'm', g: gen, id: m.id, ts: m.ts, n: m.name, x: m.text, im: m.im, vn: m.vn, lc: m.lc, e: m.e, r: m.r, ra: m.ra, w: m.mine ? 1 : 0, u: m.u ? 1 : 0, d: m.state === 'opened' ? 2 : m.state === 'seen' ? 1 : 0 }; }
   function picRec(id) { return { k: 'i', g: gen, id: id, d: b64(pics.get(id).bytes) }; }
   // The records of these messages, and of their photos.
   function recsFor(list) {
@@ -3439,7 +3571,8 @@ function Globe(host, cb, opt) {
         if (typeof o.id === 'string' && typeof o.d === 'string' && o.d.length < 1e6) { try { setPic(o.id, unb64(o.d), true); } catch (e) {} }
         return;
       }
-      var m = o.k === 'm' && o.g === gen ? clean(o.id, o.ts, o.n, o.x, o.im, o.lc, o.vn, o.e) : null;
+      var m = o.k === 'm' && o.g === gen ? clean(o.id, o.ts, o.n, o.x, o.im, o.lc, o.vn, o.e, o.r) : null;
+      if (m && int(o.ra, 1, 1e14)) m.ra = o.ra;
       if (!m) return;
       var r = o.w !== 1 ? 0 : o.d === 2 ? 3 : o.d === 1 ? 2 : 1, had = log.get(m.id);   // 0 theirs, 1 mine, 2 mine and delivered, 3 mine and opened
       if (had) {
@@ -3483,9 +3616,11 @@ function Globe(host, cb, opt) {
   }
   // A higher generation: drop the old chat. Messages this phone wrote before it knew the generation stay.
   function applyGen(g, learned, soft) {
-    var keep = [];
+    var keep = [], was = known;
     if (!known) log.forEach(function (m) { if (m.mine && m.u) keep.push(m); });
     known = !!learned || known;
+    if (was && !soft) nb.forEach(function (it) { if (it.k === 6 && !it.d && nbMine(it)) nbPut(nbGone(it)); });
+    rbShut(); mmShut();
     resetTo(g, keep, soft);
   }
   function learn() { if (!known) { known = true; persist({ k: 's', g: gen, y: 1 }); } }
@@ -3541,7 +3676,7 @@ function Globe(host, cb, opt) {
       log.forEach(function (m, id) {
         if ((m.h & 15) !== b) return;
         if (has.has(id)) { delivered(m); return; }
-        if (id > lo && id <= hi && !(sentAt.get(id) > now - 20000)) { sentAt.set(id, now); pend.push(id); }
+        if (id > lo && id <= hi && !stale(m) && !(sentAt.get(id) > now - 20000)) { sentAt.set(id, now); pend.push(id); }
       });
     });
     updateStates(); pump();
@@ -3551,7 +3686,7 @@ function Globe(host, cb, opt) {
     while (pend.length) {
       var m = log.get(pend[0]);
       if (!m) { pend.shift(); continue; }
-      var it = { id: m.id, ts: m.ts, n: m.name, x: m.text, im: m.im, vn: m.vn, lc: m.lc, e: m.e, w: m.mine ? 1 : 0 }, len = enc.encode(JSON.stringify(it)).length;
+      var it = { id: m.id, ts: m.ts, n: m.name, x: m.text, im: m.im, vn: m.vn, lc: m.lc, e: m.e, r: m.r, w: m.mine ? 1 : 0 }, len = enc.encode(JSON.stringify(it)).length;
       if (items.length && (size + len > 6500 || items.length >= 100)) break;
       pend.shift(); items.push(it); size += len;
     }
@@ -3561,7 +3696,8 @@ function Globe(host, cb, opt) {
     if (!Array.isArray(o.m)) return;
     var off = clockOff.get(o.s) || 0, fresh = [], mineName = me.name.trim().toLowerCase();
     o.m.slice(0, 100).forEach(function (e) {
-      var m = e && typeof e.ts === 'number' && !log.has(e.id) ? clean(e.id, Math.min(Date.now(), e.ts + off), e.n, e.x, e.im, e.lc, e.vn, e.e) : null;
+      var m = e && typeof e.ts === 'number' && !log.has(e.id) && !swept.has(e.id) ? clean(e.id, Math.min(Date.now(), e.ts + off), e.n, e.x, e.im, e.lc, e.vn, e.e, e.r) : null;
+      if (m && stale(m)) m = null;                       // older than a day and not saved: it is gone
       if (!m) return;
       // "me" when the phone that passes it on did not write it, and it carries this person's name
       m.mine = !e.w && m.name.trim().toLowerCase() === mineName; m.state = 'seen';
@@ -3693,6 +3829,7 @@ function Globe(host, cb, opt) {
       lastTs = Math.max(Date.now(), lastTs + 1);
       var m = { id: rid(14), ts: lastTs, name: me.name, text: 'Photo', im: { n: Math.ceil(r.bytes.length / CHUNK), z: r.bytes.length, w: r.w, h: r.h },
         mine: true, state: 'sending', lastSent: 0, u: !known };
+      takeReply(m);
       setPic(m.id, r.bytes);
       add(m); render(m); refreshStatus(); wroteOne(m);
       sendMsg(m).then(function () { keepAll(m); });   // the relays keep the pieces until the other phone has them
@@ -4200,6 +4337,7 @@ function Globe(host, cb, opt) {
         vn: { n: Math.ceil(bytes.length / CHUNK), z: bytes.length, d: Math.max(1, Math.min(VN_MAX, Math.round(r.secs))),
           t: /^audio\/mp4/.test(mime) ? 1 : /^audio\/ogg/.test(mime) ? 2 : 0 },
         mine: true, state: 'sending', lastSent: 0, u: !known };
+      takeReply(m);
       add(m); setPic(m.id, bytes); render(m); refreshStatus(); wroteOne(m);
       sendMsg(m).then(function () { keepAll(m); });   // the relays keep the pieces until the other phone has them
     }, micNote);
@@ -4250,6 +4388,7 @@ function Globe(host, cb, opt) {
     var m = { id: rid(14), ts: lastTs, name: me.name, text: text, mine: true, state: 'sending', lastSent: 0, u: !known };
     if (lc) m.lc = lc;
     if (fe) m.e = fe;
+    takeReply(m);
     add(m); render(m); refreshStatus(); wroteOne(m);
     sendMsg(m);
   }
@@ -4693,6 +4832,54 @@ function Globe(host, cb, opt) {
     var now = Date.now();
     if (now - lastTypingSent > 2000) { lastTypingSent = now; publish({ t: 'y' }); }
   });
+  // Hold a message (or right-click it) for its menu. Swipe it to the right to reply.
+  var lp = null, lpFired = false;
+  function lpStop() { if (!lp) return; clearTimeout(lp.t); lp.el.style.transform = ''; lp.el.classList.remove('swiping'); lp = null; }
+  $('#messages').addEventListener('pointerdown', function (e) {
+    var m = e.target.closest ? e.target.closest('.msg') : null;
+    lpFired = false; lpStop();
+    if (!m || e.button > 0 || e.target.closest('a, .vn-play, .loc-share, .msg-rq, input')) return;
+    lp = { id: m.dataset.id, x: e.clientX, y: e.clientY, el: m, dx: 0 };
+    lp.t = setTimeout(function () { var id = lp && lp.id; lpStop(); if (id) { lpFired = true; mmOpen(id); } }, 450);
+  });
+  $('#messages').addEventListener('pointermove', function (e) {
+    if (!lp) return;
+    var dx = e.clientX - lp.x, dy = e.clientY - lp.y;
+    if (Math.abs(dy) > 14 || dx < -14) { lpStop(); return; }
+    if (dx > 10) { clearTimeout(lp.t); lp.dx = dx; lp.el.classList.add('swiping'); lp.el.style.transform = 'translateX(' + Math.min(dx, 90) + 'px)'; }
+  });
+  function lpUp() { if (!lp) return; var go = lp.dx > 64, id = lp.id; lpStop(); if (go) { lpFired = true; rbOpen(id); } }
+  $('#messages').addEventListener('pointerup', lpUp);
+  $('#messages').addEventListener('pointercancel', lpStop);
+  $('#messages').addEventListener('contextmenu', function (e) {
+    var m = e.target.closest ? e.target.closest('.msg') : null;
+    if (!m || e.target.closest('a')) return;
+    e.preventDefault(); lpStop(); mmOpen(m.dataset.id);
+  });
+  // After a hold or a swipe, the tap that follows does nothing (no photo opens).
+  $('#messages').addEventListener('click', function (e) { if (lpFired) { lpFired = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  // Tap a quote: go to the message it answers.
+  $('#messages').addEventListener('click', function (e) {
+    var q = e.target.closest ? e.target.closest('.msg-rq') : null, t = q && els.get(q.dataset.r);
+    if (!t) return;
+    try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { t.scrollIntoView(); }
+    t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash');
+    setTimeout(function () { t.classList.remove('flash'); }, 1600);
+  });
+  $('#mm-reply').addEventListener('click', function () { var id = mmId; mmShut(); rbOpen(id); });
+  $('#mm-save').addEventListener('click', function () {
+    if (!mmId) return;
+    if (svToggle(mmId)) mmShut(); else $('#mm-say').textContent = 'Your notebook is full. Remove something first.';
+  });
+  $('#mm-cancel').addEventListener('click', mmShut);
+  $('#msg-menu').addEventListener('click', function (e) { if (e.target === this) mmShut(); });
+  $('#rb-x').addEventListener('click', rbShut);
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!$('#msg-menu').hidden) mmShut(); else if (replyTo && document.activeElement === $('#text')) rbShut();
+  });
+  setInterval(sweep, 60000);
+
   // No cover on the screen: go straight in if this phone stays signed in.
   if ($('#cover').hidden && flag(STAY_KEY)) { $('#join-screen').hidden = true; resume(); }
 })();

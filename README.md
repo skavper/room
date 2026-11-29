@@ -107,3 +107,9 @@ python3 -m http.server 8000
 Then open http://localhost:8000/.
 
 To host your own copy, fork the repo and turn on GitHub Pages for the `main` branch.
+
+## Save, reply and the 24-hour delete
+
+- **Messages go after 24 hours.** A message is deleted on both phones 24 hours after it was sent. When it came in late, the 24 hours start when it came in. Your own message waits until the other phone has it.
+- **Save in chat.** Hold a message (or right-click it) and tap **Save in chat**. A saved message stays until you tap **Unsave**. It says who saved it. Only the person who saved it can unsave it.
+- **Reply.** Swipe a message to the right, or hold it and tap **Reply**. Your next message shows a small quote of the one you answer. Tap the quote to go to that message.
