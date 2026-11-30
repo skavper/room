@@ -672,6 +672,16 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
 .mm-card button{width:100%;min-height:50px;font-size:17px}
 #mm-say{margin:0 4px;font-size:15px;font-weight:650}
 #mm-say:empty{display:none}
+.msg{--c:#d92d3a}
+.msg[data-from=me]{--c:#d92d3a}
+.msg[data-from=them]{--c:#0a63d1}
+@media (prefers-color-scheme:dark){.msg,.msg[data-from=me]{--c:#ff5c6a}.msg[data-from=them]{--c:#4da3ff}}
+.msg-name{color:var(--c)}
+#reply-bar>div{border-left-color:var(--c,#d92d3a)}
+#bible.split{bottom:auto;height:56%;box-shadow:0 2px 0 var(--line)}
+#chat-screen.bb-chat{padding-top:calc(var(--vvh) * .56)}
+#chat-screen.bb-chat #verse,#chat-screen.bb-chat #verse-read,#chat-screen.bb-chat #tools,#chat-screen.bb-chat #rt-ask{display:none}
+#bb-chat[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -706,7 +716,7 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
   <button id="verse-read" type="button" class="quiet" hidden>Read the chapter</button>
   <button id="rt-ask" type="button" hidden></button>
   <div id="bible" hidden>
-    <div class="bb-top"><button id="bb-close" type="button" class="quiet">Close</button><button id="bb-pick" type="button" class="quiet">Genesis 1</button></div>
+    <div class="bb-top"><button id="bb-close" type="button" class="quiet">Close</button><button id="bb-chat" type="button" class="quiet" aria-pressed="false">Chat</button><button id="bb-pick" type="button" class="quiet">Genesis 1</button></div>
     <div class="bb-sw" role="group" aria-label="Read, Prayers or Saved"><button id="bb-sw-read" type="button" aria-pressed="true">Read</button><button id="bb-sw-pray" type="button" aria-pressed="false">Prayers</button><button id="bb-list" type="button" aria-pressed="false">Saved</button></div>
     <div class="bb-rt"><button id="bb-tog" type="button" class="quiet" aria-pressed="false">Read together: off</button><span id="bb-follow" aria-live="polite"></span></div>
     <div id="bb-body"></div>
@@ -899,6 +909,9 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
     Turning "Read together" on sends the same kind of request with the fixed words "Read together" to
     each person who turned it on and is not in the room (at most once in 10 minutes per person). A person
     in the room instead sees a bar in the chat ("... wants to read together. Tap to join.").
+    Typing sends the fixed words "Typing a message for you" the same way (at most once in 10 minutes
+    per person). While a page is open, it checks every minute for what it wrote that nobody got yet:
+    when the oldest is 1 hour old, and again at 6 hours, it sends "You have N unopened messages".
   - Waiting messages: every person has a "box" on the relays: packet 'u', sealed and padded like
     every packet, sent with the MQTT "retain" flag to the topic + "/u/" + a code for the name (HMAC
     with the key from bytes 64-95; older pages never ask for it). A relay keeps the last one and
@@ -1044,9 +1057,9 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
     $('#messages').textContent = '';
     flush(); lastKnocks();
     try { sessionStorage.setItem(COVER_KEY, String(i)); } catch (e) {}
-    var go = function () { location.reload(); };
-    bye().then(go, go);
-    setTimeout(go, 800);
+    var go = function () { location.reload(); }, out = drainOut();
+    (out ? out.then(bye, bye) : bye()).then(go, go);
+    setTimeout(go, out ? 3000 : 800);
     mpShut();
   }
   // The page loaded itself again after looking away: show the cover, this one time only.
@@ -2346,7 +2359,19 @@ function Globe(host, cb, opt) {
     bbOpen = true; $('#bible').hidden = false;
     bbShow(b, c, verse);
   }
+  // The chat under the Bible: half the screen each, so you can write while you read (also while reading together).
+  function bbChat(on) {
+    var b = $('#bible'), m = $('#messages');
+    b.classList.toggle('split', on); $('#chat-screen').classList.toggle('bb-chat', on);
+    $('#bb-chat').setAttribute('aria-pressed', on ? 'true' : 'false'); $('#bb-chat').textContent = 'Chat';
+    if (on) m.scrollTop = m.scrollHeight;
+  }
+  // A new message came while the Bible covers the chat: the button says so.
+  function bbMsgNew(m) {
+    if (bbOpen && !m.mine && !$('#bible').classList.contains('split')) $('#bb-chat').textContent = 'Chat \u2022 new';
+  }
   function bbShut() {
+    bbChat(false);
     bbOpen = false; $('#bible').hidden = true; bbSel = null;
     if (bbRt) { bbRt = false; bbSay(0); bbLine(); }
   }
@@ -3149,7 +3174,7 @@ function Globe(host, cb, opt) {
       !(Math.abs(l[0]) <= 90) || !(Math.abs(l[1]) <= 180) || !(l[2] >= 0)) return null;
     return [Math.round(l[0] * 1e5) / 1e5, Math.round(l[1] * 1e5) / 1e5, Math.min(1e7, Math.round(l[2]))];
   }
-  function add(m) { m.h = h32(m.id); log.set(m.id, m); persist(msgRec(m)); boxSoon(); clearTimeout(rqT); rqT = setTimeout(rqAll, 60); }
+  function add(m) { m.h = h32(m.id); log.set(m.id, m); persist(msgRec(m)); boxSoon(); clearTimeout(rqT); rqT = setTimeout(rqAll, 60); bbMsgNew(m); }
   // The other phone holds it. This is saved too, so "Delivered" is still there after a reload.
   function delivered(m) { if (m.mine && m.state !== 'seen' && m.state !== 'opened') { m.state = 'seen'; persist(msgRec(m)); boxSoon(); } }
   // It is on their screen.
@@ -3340,7 +3365,7 @@ function Globe(host, cb, opt) {
       add(m); render(m); ack([m.id]);
       $('#typing').hidden = true; clearTimeout(typingTimer);
     } else if (o.t === 'a') {
-      (Array.isArray(o.i) ? o.i : []).forEach(function (id) { var m = log.get(id); if (m) (o.o === 1 ? opened : delivered)(m); });
+      (Array.isArray(o.i) ? o.i : []).forEach(function (id) { var m = log.get(id); if (!m) return; (o.o === 1 ? opened : delivered)(m); if (o.f === 1 && m.mine && !m.fu) { m.fu = 1; persist(msgRec(m)); } });
       updateStates();
     } else if (o.t === 'p') {
       if (o.w !== undefined) heard(o.w);
@@ -3523,7 +3548,7 @@ function Globe(host, cb, opt) {
       }).then(function (ok) { if (!ok) cant(); });
     });
   }
-  function msgRec(m) { return { k: 'm', g: gen, id: m.id, ts: m.ts, n: m.name, x: m.text, im: m.im, vn: m.vn, lc: m.lc, e: m.e, r: m.r, ra: m.ra, w: m.mine ? 1 : 0, u: m.u ? 1 : 0, d: m.state === 'opened' ? 2 : m.state === 'seen' ? 1 : 0 }; }
+  function msgRec(m) { return { k: 'm', g: gen, id: m.id, ts: m.ts, n: m.name, x: m.text, im: m.im, vn: m.vn, lc: m.lc, e: m.e, r: m.r, ra: m.ra, w: m.mine ? 1 : 0, u: m.u ? 1 : 0, d: m.state === 'opened' ? 2 : m.state === 'seen' ? 1 : 0, f: m.fu ? 1 : 0 }; }
   function picRec(id) { return { k: 'i', g: gen, id: id, d: b64(pics.get(id).bytes) }; }
   // The records of these messages, and of their photos.
   function recsFor(list) {
@@ -3579,11 +3604,11 @@ function Globe(host, cb, opt) {
         // A second record of one message (saved when sent, saved again when delivered). Keep the better one.
         if (!from.has(m.id)) return;                             // it came in while we were loading: tidied at the next load
         if (r > (!had.mine ? 0 : had.state === 'opened' ? 3 : had.state === 'seen' ? 2 : 1)) {
-          old.push(from.get(m.id)); from.set(m.id, rows[i].k); had.mine = true; had.state = r > 2 ? 'opened' : r > 1 ? 'seen' : 'sent';
+          old.push(from.get(m.id)); from.set(m.id, rows[i].k); had.mine = true; had.state = r > 2 ? 'opened' : r > 1 ? 'seen' : 'sent'; if (o.f === 1) had.fu = 1;
         } else old.push(rows[i].k);
         return;
       }
-      m.mine = r > 0; m.state = r === 1 ? 'sent' : r === 3 ? 'opened' : 'seen'; m.u = o.u === 1; m.h = h32(m.id);
+      m.mine = r > 0; m.state = r === 1 ? 'sent' : r === 3 ? 'opened' : 'seen'; m.u = o.u === 1; m.h = h32(m.id); if (o.f === 1) m.fu = 1;
       if (m.ts > lastTs) lastTs = m.ts;                          // what we write next goes below everything saved
       from.set(m.id, rows[i].k); log.set(m.id, m); fresh.push(m);
     });
@@ -3707,6 +3732,16 @@ function Globe(host, cb, opt) {
     ack(fresh.filter(function (m) { return !m.mine; }).map(function (m) { return m.id; }));
   }
   // Send queued packets one by one, about three a second.
+  // Leaving the app: the pieces still waiting go out at once (the page may be put to sleep or loaded again).
+  function drainOut() {
+    var list = outq.filter(function (o) { return o.t === 'i'; });
+    if (!list.length || !readyCount()) return null;
+    outq = outq.filter(function (o) { return o.t !== 'i'; });
+    return Promise.all(list.map(function (o) {
+      var kp = o.kp; delete o.kp;
+      try { return Promise.resolve(publish(o, kp)).then(null, function () {}); } catch (e) { return null; }
+    }));
+  }
   function pump() {
     if (pumpT) return;
     var o = outq.shift() || bundle();
@@ -3714,7 +3749,7 @@ function Globe(host, cb, opt) {
     if (!readyCount()) { outq = []; pend = []; sentAt.clear(); return; }   // the next beat starts it again
     var kp = o.kp; delete o.kp;
     publish(o, kp);
-    pumpT = setTimeout(function () { pumpT = 0; pump(); }, o.t === 'i' ? 200 : 350);
+    pumpT = setTimeout(function () { pumpT = 0; pump(); }, o.t === 'i' ? 100 : 350);
   }
 
   /* ---------- photos ---------- */
@@ -3764,7 +3799,8 @@ function Globe(host, cb, opt) {
     p.parts.forEach(function (x) { if (off + x.length > all.length) ok = false; else all.set(x, off); off += x.length; });
     if (!ok || off !== md(m).z) { pics.delete(m.id); repaint(m.id); return; }   // the pieces do not add up: start again
     setPic(m.id, all);
-    follow(m.id, false); unkeep(m);                   // we hold it: the relays need not keep it any longer
+    follow(m.id, false); unkeep(m);
+    if (!m.mine) publish({ t: 'a', i: [m.id], f: 1 });   // "I have every piece": the other phone stops sending them again                   // we hold it: the relays need not keep it any longer
   }
   // Ask for the pieces of one photo we do not hold yet. One ask at a time.
   function wantPics() {
@@ -4196,7 +4232,10 @@ function Globe(host, cb, opt) {
     });
   }
   // A new connection: keep again what this phone sent and nobody got yet (the first try may have been cut off).
-  function rekeep() { recent().forEach(function (m) { if (m.mine && md(m) && m.state !== 'seen' && m.state !== 'opened') keepAll(m); }); }
+  function rekeep() {
+    var now = Date.now();
+    recent().filter(function (m) { return m.mine && md(m) && !m.fu && now - m.ts < 216e5; }).slice(-3).forEach(keepAll);
+  }
 
   /* ---------- voice notes: recorded with a tap, sent in pieces like a photo ---------- */
   function fmtDur(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
@@ -4283,7 +4322,7 @@ function Globe(host, cb, opt) {
       endPick(); $('#mic').disabled = false;
       r.stream = s;
       if (rec !== r || !joined || covering) { micOff(r); return; }   // stopped while the browser was asking
-      var type = recType(), opt = { audioBitsPerSecond: 64000 }, mr;
+      var type = recType(), opt = { audioBitsPerSecond: 24000 }, mr;
       if (type) opt.mimeType = type;
       try { mr = new MediaRecorder(s, opt); } catch (e) { try { mr = new MediaRecorder(s); } catch (e2) { mr = null; } }
       if (!mr) { rec = null; micOff(r); micNote(); return; }
@@ -4482,6 +4521,61 @@ function Globe(host, cb, opt) {
         .then(function (ok) { if (!ok) rtTold.delete(nm); }, function () { rtTold.delete(nm); });
     });
   }
+  // Are the choices that the relays keep in? (2 seconds after the first relay connected.)
+  function choicesIn() {
+    var now = Date.now();
+    return readyCount() ? now - readyAt >= 2000 : everReady || now - startedAt >= 15000;
+  }
+  // Typing started here. Fixed words "Typing a message for you" to everybody who turned notifications on
+  // and is not in the room. At most once in 10 minutes per person (in memory). Not counted for the message knocks.
+  var tyTold = new Map();
+  function tyKnocks() {
+    if (!choicesIn()) return;
+    var now = Date.now();
+    want.forEach(function (w, nm) {
+      if (w.v !== 1 || nm === myName || front(nm) || now - (tyTold.get(nm) || 0) < 600000) return;
+      tyTold.set(nm, now);
+      codeFor(nm).then(function (code) { return post(code, 'Typing a message for you'); })
+        .then(function (ok) { if (!ok) tyTold.delete(nm); }, function () { tyTold.delete(nm); });
+    });
+  }
+  // I opened the chat: "<name> Opened the Chat" to everybody who turned alerts on and is not in the room.
+  // Once per sign-in, at most once in 10 minutes per person (in memory).
+  var openDue = false, opTold = new Map();
+  function openKnocks() {
+    if (!openDue || !joined || !choicesIn()) return;
+    openDue = false;
+    var now = Date.now(), words = (me.name || 'Someone') + ' Opened the Chat';
+    want.forEach(function (w, nm) {
+      if (w.v !== 1 || nm === myName || front(nm) || now - (opTold.get(nm) || 0) < 600000) return;
+      opTold.set(nm, now);
+      codeFor(nm).then(function (code) { return post(code, words); })
+        .then(function (ok) { if (!ok) opTold.delete(nm); }, function () { opTold.delete(nm); });
+    });
+  }
+  // Unopened messages: what I wrote and nobody got yet. Once when the oldest is 1 hour old, once more at 6 hours.
+  // Fixed words with the number only, never a name or the text. Checked every minute while this page is open.
+  var remSent = new Map();
+  function remind() {
+    if (!joined || !choicesIn()) return;
+    var now = Date.now(), n = 0, old = null;
+    log.forEach(function (m) {
+      if (!m.mine || m.state === 'opened' || stale(m)) return;
+      n++; if (!old || m.ts < old.ts) old = m;
+    });
+    if (!old) return;
+    var age = now - old.ts;
+    want.forEach(function (w, nm) {
+      if (w.v !== 1 || nm === myName || front(nm)) return;
+      var r = remSent.get(nm);
+      if (!r || r.id !== old.id) r = { id: old.id, n: 0 };
+      if (!((r.n === 0 && age >= 36e5 && age < 216e5) || (r.n < 2 && age >= 216e5 && age < LIFE))) return;
+      r.n = age >= 216e5 ? 2 : 1; remSent.set(nm, r);
+      var was = r.n;
+      codeFor(nm).then(function (code) { return post(code, 'You have ' + n + ' unopened message' + (n > 1 ? 's' : '')); })
+        .then(function (ok) { if (!ok && r.n === was) r.n = was - 1; }, function () { if (r.n === was) r.n = was - 1; });
+    });
+  }
   // A message was written here. Who gets a knock: now, everybody who turned it on and is not in the room.
   function wroteOne(m) {
     var due = [];
@@ -4539,6 +4633,7 @@ function Globe(host, cb, opt) {
   // Out of view with the cover off: the phone may put the page to sleep. Save, and leave what nobody got with the relays.
   function away() {
     if (!joined || leaving || covering) return;
+    drainOut();
     lastKnocks();
     try { boxSend(true).then(null, function () {}); } catch (e) {}
     try { nbSend(); } catch (e) {}
@@ -4614,7 +4709,7 @@ function Globe(host, cb, opt) {
   });
   function enter() {
       if (joined) return;
-      joined = true; startedAt = lastAct = Date.now();
+      joined = true; openDue = true; startedAt = lastAct = Date.now();
       $('#join-screen').hidden = true; $('#chat-screen').hidden = false;
       fit(); $('#text').focus();
       if (document.hidden && coverOn()) { cover(); return; }   // looked away while the password was being checked
@@ -4830,7 +4925,7 @@ function Globe(host, cb, opt) {
     if ($('#text').value.trim()) $('#composer').dataset.has = '1'; else $('#composer').removeAttribute('data-has');
     if (!$('#text').value || !joined) return;
     var now = Date.now();
-    if (now - lastTypingSent > 2000) { lastTypingSent = now; publish({ t: 'y' }); }
+    if (now - lastTypingSent > 2000) { lastTypingSent = now; publish({ t: 'y' }); tyKnocks(); }
   });
   // Hold a message (or right-click it) for its menu. Swipe it to the right to reply.
   var lp = null, lpFired = false;
@@ -4878,7 +4973,9 @@ function Globe(host, cb, opt) {
     if (e.key !== 'Escape') return;
     if (!$('#msg-menu').hidden) mmShut(); else if (replyTo && document.activeElement === $('#text')) rbShut();
   });
-  setInterval(sweep, 60000);
+  setInterval(function () { sweep(); remind(); }, 60000);
+  setInterval(openKnocks, 3000);
+  $('#bb-chat').addEventListener('click', function () { bbChat(!$('#bible').classList.contains('split')); });
 
   // No cover on the screen: go straight in if this phone stays signed in.
   if ($('#cover').hidden && flag(STAY_KEY)) { $('#join-screen').hidden = true; resume(); }
