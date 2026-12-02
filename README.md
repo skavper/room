@@ -120,5 +120,6 @@ To host your own copy, fork the repo and turn on GitHub Pages for the `main` bra
 - **Unopened messages.** If their messages wait for you, your phone says "You have 3 unopened messages" (for example) after 1 hour, and once more after 6 hours. This only works while the chat is open on their phone.
 - **Opened the chat.** When the other person opens the chat and yours is closed, your phone says "Laura Opened the Chat" (with their name). At most once in 10 minutes.
 - **Voice notes.** Voice notes are smaller now, so they send faster. If you leave the app right after sending, the rest of the voice note still goes out. Your phone keeps sending the missing parts until the other phone has all of them.
+- **Delete a message.** Hold your own message (or right-click it), tap "Delete for both", then tap again. It goes from both phones, also from a phone that was away.
 - **Colours.** Your messages are red. Theirs are blue.
 - **Chat in the Bible.** In the Bible, tap "Chat". The Bible stays on the top half and the chat shows on the bottom half, so you can write while you read, also while reading together. Tap "Chat" again to hide it. When a new message comes while the chat is hidden, the button says "Chat • new".

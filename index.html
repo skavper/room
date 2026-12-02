@@ -661,7 +661,8 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
 .msg-sv::before{content:'';display:inline-block;width:8px;height:10px;margin-right:6px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
 .msg[data-saved] .msg-body{background:color-mix(in srgb,var(--c) 9%,transparent);border-radius:0 12px 12px 0}
 #reply-bar{display:flex;align-items:center;gap:10px;padding:8px 12px 8px 14px;border-top:1px solid var(--line);background:var(--card)}
-#reply-bar[hidden],#msg-menu[hidden]{display:none}
+#reply-bar[hidden],#msg-menu[hidden],#mm-del[hidden]{display:none}
+#mm-del{color:#d92d3a}
 #reply-bar>div{flex:1;min-width:0;border-left:3px solid var(--me);padding-left:10px}
 #rb-who{display:block;font-size:12.5px;font-weight:750;color:var(--me)}
 #rb-text{display:block;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -810,7 +811,7 @@ span.mp-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16
     <div id="tray-top"><span id="tray-hint" aria-live="polite">Tap the photos you want to send.</span><button id="tray-send" type="button" hidden>Send 1 photo</button></div>
     <div id="tray-grid" role="group" aria-label="Photos"></div>
   </div>
-  <div id="msg-menu" hidden><div class="mm-card" role="dialog" aria-label="Message"><p id="mm-what"></p><button id="mm-reply" type="button">Reply</button><button id="mm-save" type="button">Save in chat</button><p id="mm-say" role="status"></p><button id="mm-cancel" type="button">Cancel</button></div></div>
+  <div id="msg-menu" hidden><div class="mm-card" role="dialog" aria-label="Message"><p id="mm-what"></p><button id="mm-reply" type="button">Reply</button><button id="mm-save" type="button">Save in chat</button><button id="mm-del" type="button" hidden>Delete for both</button><p id="mm-say" role="status"></p><button id="mm-cancel" type="button">Cancel</button></div></div>
   <div id="viewer" hidden>
     <img id="viewer-img" alt="Photo">
     <div class="viewer-bar"><a id="viewer-save" download="photo.jpg">Save</a><button id="viewer-close" type="button">Close</button></div>
@@ -3021,7 +3022,7 @@ function Globe(host, cb, opt) {
     if (type === 2) {
       if (p[1] !== 0) { r.drop(); return; }
       // two topics in one request: the room, and the kept packet with the choices for notifications
-      r.ws.send(packet(0x82, [new Uint8Array([0, 1]), str(topic), new Uint8Array([0]), str(topic + '/w'), new Uint8Array([0]),
+      r.ws.send(packet(0x82, [new Uint8Array([0, 1]), str(topic), new Uint8Array([0]), str(topic + '/w'), new Uint8Array([0]), str(topic + '/d'), new Uint8Array([0]),
         str(topic + '/u/+'), new Uint8Array([0]), str(topic + '/n/+'), new Uint8Array([0])]));   // and the kept boxes of waiting messages, and the notebooks
     } else if (type === 9) {
       if (p[0] !== 0 || p[1] !== 1) return;          // the answer to a later ask (kept pieces): nothing to do
@@ -3191,6 +3192,10 @@ function Globe(host, cb, opt) {
     var out = [], box = $('#messages');
     log.forEach(function (m) { if (gone(m)) out.push(m); });
     if (!out.length) return;
+    dropAll(out);
+  }
+  function dropAll(out) {
+    var box = $('#messages');
     out.forEach(function (m) {
       var e = els.get(m.id), nx = e && e.nextElementSibling, p = pics.get(m.id);
       if (e) { e.remove(); mark(nx); }
@@ -3268,8 +3273,29 @@ function Globe(host, cb, opt) {
     if (!o) { mmShut(); return; }
     $('#mm-what').textContent = (o.mine ? 'You' : o.name) + ': ' + snip(o);
     $('#mm-save').textContent = svMine(mmId).length ? 'Unsave' : 'Save in chat';
+    $('#mm-del').hidden = !o.mine;
+    if (!$('#mm-del').dataset.sure) $('#mm-del').textContent = 'Delete for both';
   }
-  function mmShut() { mmId = ''; $('#msg-menu').hidden = true; }
+  function mmShut() { mmId = ''; $('#msg-menu').hidden = true; delete $('#mm-del').dataset.sure; $('#mm-del').textContent = 'Delete for both'; }
+  var delIds = [];
+  function delHear(ids) {
+    if (!Array.isArray(ids)) return;
+    var out = [];
+    ids.forEach(function (id) {
+      if (typeof id !== 'string' || id.length > 40) return;
+      if (delIds.indexOf(id) < 0) delIds.push(id);
+      swept.add(id);
+      var m = log.get(id); if (m) out.push(m);
+    });
+    delIds = delIds.slice(-60);
+    if (out.length) dropAll(out);
+  }
+  function delMsg(id) {
+    var m = log.get(id);
+    if (!m || !m.mine) return;
+    delHear([id]);
+    publish({ t: 'd', i: delIds.slice() }, '/d');
+  }
   function recent() { return Array.from(log.values()).sort(function (a, b) { return a.ts - b.ts; }).slice(-KEEP); }
 
   function sendMsg(m) {
@@ -3318,6 +3344,7 @@ function Globe(host, cb, opt) {
     if (o.s === me.sid) return;
     // The choices that a relay kept. They may be old, and say nothing about who is here now.
     if (o.t === 'w') { heard(o.w); return; }
+    if (o.t === 'd') { delHear(o.i); return; }      // deleted by the person who sent them (may be a kept, old list)
     // A box that a relay kept: what one person wrote and nobody got yet. It may be old too.
     if (o.t === 'u') { onBox(o); return; }
     // A notebook (Bible bookmarks, highlights, notes) that a relay kept, or just changed. Kept apart from the chat.
@@ -4965,6 +4992,12 @@ function Globe(host, cb, opt) {
   $('#mm-save').addEventListener('click', function () {
     if (!mmId) return;
     if (svToggle(mmId)) mmShut(); else $('#mm-say').textContent = 'Your notebook is full. Remove something first.';
+  });
+  $('#mm-del').addEventListener('click', function () {
+    var b = $('#mm-del');
+    if (!mmId) return;
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete it for both of you'; return; }
+    var id = mmId; mmShut(); delMsg(id);
   });
   $('#mm-cancel').addEventListener('click', mmShut);
   $('#msg-menu').addEventListener('click', function (e) { if (e.target === this) mmShut(); });
